@@ -2361,7 +2361,7 @@ export function EventPage() {
   };
 
   const handleSendJoinRequest = () => {
-    if (isAdminViewer || isMutatingParticipation) return;
+    if (isAdminViewer || isMutatingParticipation || isCapacityFull) return;
     if (!isAuthenticated) {
       requireAuthForAction("request");
       return;
@@ -2798,17 +2798,15 @@ export function EventPage() {
           </section>
         )}
 
-        {/* Participant Discovery */}
-        {isCreator && (
-          <ParticipantDiscoverySection
-            eventId={event.id}
-            eventTitle={event.title}
-            eventCity={detailsFromApi.address ?? event.location}
-            eventTags={detailsFromApi.tags}
-            initialParticipants={detail.participants}
-            isCapacityFull={isCapacityFull}
-          />
-        )}
+        {/* Participant Discovery & Approved Attendees */}
+        <ParticipantDiscoverySection
+          eventId={event.id}
+          eventTitle={event.title}
+          eventCity={detailsFromApi.address ?? event.location}
+          eventTags={detailsFromApi.tags}
+          initialParticipants={detail.participants}
+          isCapacityFull={isCapacityFull}
+        />
 
         <section className="section-block">
           <SectionHeading title="Event details" />

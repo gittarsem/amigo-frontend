@@ -709,10 +709,11 @@ export const eventApi = {
       list = payload;
     } else if (typeof payload === "object" && payload !== null) {
       const record = payload as Record<string, unknown>;
-      if (Array.isArray(record.requests)) {
-        list = record.requests;
-      } else if (Array.isArray(record.incoming)) {
-        list = record.incoming;
+      for (const key of ["requests", "incoming", "joinRequests", "content", "data", "items"]) {
+        if (Array.isArray(record[key])) {
+          list = record[key] as unknown[];
+          break;
+        }
       }
     }
     return list

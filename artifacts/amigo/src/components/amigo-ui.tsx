@@ -81,8 +81,28 @@ export function EventCard({ event, feature = false }: { event: Event; feature?: 
 }
 
 export function PersonCard({ person, action }: { person: Person; action?: React.ReactNode }) {
+  const rec = person as unknown as Record<string, unknown>;
+  const userName =
+    (typeof rec.userName === "string" && rec.userName) ||
+    (typeof rec.username === "string" && rec.username) ||
+    "";
+  const displayName =
+    person.name ||
+    `${typeof rec.firstName === "string" ? rec.firstName : ""} ${typeof rec.lastName === "string" ? rec.lastName : ""}`.trim() ||
+    userName ||
+    "Amigo";
+  const locationText =
+    person.location || (typeof rec.city === "string" ? rec.city : "");
+  const distanceText = person.distance || "";
+  const subtitle = [locationText, distanceText].filter(Boolean).join(" · ");
+  const hasMatch =
+    typeof person.match === "number" &&
+    Number.isFinite(person.match) &&
+    person.match > 0;
+  const profileSlug = userName || String(person.id);
+
   return <article className="person-card" data-testid={`card-person-${person.id}`}>
-    <Link href={`/profile/${encodeURIComponent(person.id)}`} className="person-link"><Avatar person={person}/><div className="person-copy"><strong>{person.name}</strong><span>{person.location} · {person.distance}</span></div><span className="match-pill">{person.match}% match</span></Link>
+    <Link href={`/profile/${encodeURIComponent(profileSlug)}`} className="person-link"><Avatar person={{ ...person, name: displayName }}/><div className="person-copy"><strong>{displayName}</strong>{subtitle && <span>{subtitle}</span>}</div>{hasMatch && <span className="match-pill">{person.match}% match</span>}</Link>
     <p className="person-bio">{person.bio}</p><div className="tag-row">{person.interests?.slice(0, 3).map((interest) => <span className="tag" key={interest}>{interest}</span>)}</div>
     {action && <div className="person-actions">{action}</div>}
   </article>;
