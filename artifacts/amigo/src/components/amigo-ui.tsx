@@ -1,14 +1,61 @@
+import { useEffect, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { Link } from 'wouter';
 import { ArrowUpRight, MapPin, Users } from 'lucide-react';
 import type { Event, Person, Clan, Plan } from '@workspace/api-client-react';
-import type { ReactNode, ButtonHTMLAttributes } from 'react';
 
-export function Avatar({ person, size = 'md' }: { person: Partial<Person> & { name?: string }; size?: 'sm' | 'md' | 'lg' }) {
-  return person.avatarUrl ? <img className={`avatar avatar-${size}`} src={person.avatarUrl} alt={person.name || 'Member'} /> : <span className={`avatar avatar-${size} avatar-fallback`} aria-label={person.name || 'Member'}>{(person.name || 'A').split(' ').map((part) => part[0]).slice(0, 2).join('').toUpperCase()}</span>;
+type AvatarPerson = {
+  id?: string | number;
+  name?: string | null;
+  firstName?: string | null;
+  lastName?: string | null;
+  userName?: string | null;
+  avatarUrl?: string | null;
+  profileImageUrl?: string | null;
+  location?: string | null;
+  distance?: string | null;
+  bio?: string | null;
+  match?: number;
+  interests?: string[];
+};
+
+export function Avatar({ person, size = 'md' }: { person: AvatarPerson; size?: 'sm' | 'md' | 'lg' | 'xl' }) {
+  const imageUrl = [person.avatarUrl, person.profileImageUrl]
+    .find((url) => typeof url === 'string' && url.trim().length > 0)
+    ?.trim();
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [imageUrl]);
+
+  const fullName = `${person.firstName ?? ''} ${person.lastName ?? ''}`.trim();
+  const name = person.name?.trim() || fullName || person.userName?.trim() || 'Member';
+  const initials =
+    name
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((part) => part[0])
+      .slice(0, 2)
+      .join('')
+      .toUpperCase() || 'A';
+
+  return imageUrl && !imgFailed ? (
+    <img
+      className={`avatar avatar-${size}`}
+      src={imageUrl}
+      alt={name}
+      onError={() => setImgFailed(true)}
+    />
+  ) : (
+    <span className={`avatar avatar-${size} avatar-fallback`} aria-label={name}>
+      {initials}
+    </span>
+  );
 }
 
-export function PageTitle({ eyebrow, title, description, action }: { eyebrow?: string; title: string; description?: string; action?: ReactNode }) {
-  return <header className="page-title fade-up"><div><div className="eyebrow">{eyebrow}</div><h1 className="display">{title}</h1>{description && <p>{description}</p>}</div>{action}</header>;
+export function PageTitle({ action }: { eyebrow?: string; title: string; description?: string; action?: ReactNode }) {
+  if (!action) return null;
+  return <header className="page-title fade-up"><div />{action}</header>;
 }
 
 export function SectionHeading({ title, href, link = 'See all' }: { title: string; href?: string; link?: string }) {
@@ -16,17 +63,26 @@ export function SectionHeading({ title, href, link = 'See all' }: { title: strin
 }
 
 export function EventCard({ event, feature = false }: { event: Event; feature?: boolean }) {
+  const startsAt = new Date(event.startsAt);
+  const readableDate = Number.isNaN(startsAt.getTime())
+    ? 'Date TBD'
+    : startsAt.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+
   return <Link href={`/events/${event.id}`} className={`event-card ${feature ? 'event-feature' : ''}`} data-testid={`card-event-${event.id}`}>
-    <div className="event-image-wrap"><img src={event.imageUrl} alt="" className="event-image"/>{event.lookingForCompany > 0 && <span className="image-badge">{event.lookingForCompany} looking for company</span>}</div>
-    <div className="event-meta"><span>{event.category}</span><span>{new Date(event.startsAt).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}</span></div>
-    <h3>{event.title}</h3><p className="subtle"><MapPin size={14}/>{event.location}</p>
+    <div className="event-image-wrap">
+      <img src={event.imageUrl || 'https://images.unsplash.com/photo-1492684223066-81342ee5ff30?auto=format&fit=crop&w=900&q=80'} alt="" className="event-image"/>
+      {event.lookingForCompany > 0 && <span className="image-badge">{event.lookingForCompany} looking for company</span>}
+    </div>
+    <div className="event-meta"><span>{event.category}</span><span>{readableDate}</span></div>
+    <h3>{event.title}</h3>
+    <p className="subtle"><MapPin size={14}/>{event.location}</p>
     <span className="subtle">{event.attendeeCount} going</span>
   </Link>;
 }
 
 export function PersonCard({ person, action }: { person: Person; action?: React.ReactNode }) {
   return <article className="person-card" data-testid={`card-person-${person.id}`}>
-    <Link href={`/users/${person.id}`} className="person-link"><Avatar person={person}/><div className="person-copy"><strong>{person.name}</strong><span>{person.location} · {person.distance}</span></div><span className="match-pill">{person.match}% match</span></Link>
+    <Link href={`/profile/${encodeURIComponent(person.id)}`} className="person-link"><Avatar person={person}/><div className="person-copy"><strong>{person.name}</strong><span>{person.location} · {person.distance}</span></div><span className="match-pill">{person.match}% match</span></Link>
     <p className="person-bio">{person.bio}</p><div className="tag-row">{person.interests?.slice(0, 3).map((interest) => <span className="tag" key={interest}>{interest}</span>)}</div>
     {action && <div className="person-actions">{action}</div>}
   </article>;

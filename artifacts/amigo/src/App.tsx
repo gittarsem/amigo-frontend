@@ -1,141 +1,603 @@
-import { useEffect, useRef, type ReactNode } from 'react';
-import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
-import { ClerkProvider, Show, SignIn, SignUp, useClerk } from '@clerk/react';
-import { publishableKeyFromHost } from '@clerk/react/internal';
-import { shadcn } from '@clerk/themes';
-import { Route, Switch, useLocation, Router as WouterRouter, Redirect, Link } from 'wouter';
-import { ErrorBoundary } from '@/components/error-boundary';
-import { Toaster } from '@/components/ui/toaster';
-import { TooltipProvider } from '@/components/ui/tooltip';
+import { type ReactNode } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { Redirect, Route, Switch, useLocation } from "wouter";
+import { Toaster } from "sonner";
+import { TooltipProvider } from "./components/ui/tooltip";
+
+import { ErrorBoundary } from "./components/error-boundary";
+import { AuthProvider, useAuth } from "./auth/AuthProvider";
+
+import { LandingPage } from "./pages/LandingPage";
+import { AuthModal } from "./components/AuthModel";
+import { Avatar } from "./components/amigo-ui";
+import { NotificationBell } from "./components/NotificationBell";
+import AdminEventsPage from "./pages/AdminEventsPage";
+import ExplorePage from "./pages/ExplorePage";
+import MyAmigosPage from "./pages/MyAmigosPage";
+import NotificationsPage from "./pages/NotificationsPage";
+import PublicProfilePage from "./pages/PublicProfilePage";
+
 import {
-  LandingPage, HomePage, DiscoverPage, EventPage, BuddiesPage, PeopleDiscoverPage, ProfilePage,
-  PersonProfilePage, ClansPage, ClanPage, CreateClanPage, PlansPage, CreatePlanPage, MessagesPage,
-  NotificationsPage, SearchPage, SettingsPage, OnboardingPage, LoginEntry, SignupEntry, NotFoundPage,
-} from './pages/pages';
-import { Home, Compass, Users, UsersRound, MessageCircle, Search, Bell } from 'lucide-react';
+  DiscoverPage,
+  EventPage,
+  BuddiesPage,
+  RecommendedBuddiesPage,
+  ProfilePage as MyProfilePage,
+  ClansPage,
+  ClanPage,
+  PlansPage,
+  MessagesPage,
+  SearchPage,
+  SettingsPage,
+  LoginEntry,
+  SignupEntry,
+  NotFoundPage,
+} from "./pages/pages";
 
-const queryClient = new QueryClient();
-const basePath = import.meta.env.BASE_URL.replace(/\/$/, '');
-const clerkPubKey = publishableKeyFromHost(window.location.hostname, import.meta.env.VITE_CLERK_PUBLISHABLE_KEY);
-const clerkProxyUrl = import.meta.env.VITE_CLERK_PROXY_URL;
-function stripBase(path: string) { return basePath && path.startsWith(basePath) ? path.slice(basePath.length) || '/' : path; }
-if (!clerkPubKey) throw new Error('Missing VITE_CLERK_PUBLISHABLE_KEY in .env file');
+import ProfileOnboardingPage from "./pages/ProfilePage";
+import InterestsPage  from "./pages/InterestsPage";
+import TasteProfilePage from "./pages/TasteProfilePage";
 
-const clerkAppearance = {
-  theme: shadcn,
-  cssLayerName: 'clerk',
-  options: { logoPlacement: 'inside' as const, logoLinkUrl: basePath || '/', logoImageUrl: `${window.location.origin}${basePath}/logo.svg` },
-  variables: {
-    colorPrimary: '#FF5C35', colorForeground: '#171717', colorMutedForeground: '#6B6B6B',
-    colorDanger: '#C83D32', colorBackground: '#F7F5F0', colorInput: '#FBFAF7',
-    colorInputForeground: '#171717', colorNeutral: '#DEDAD1', fontFamily: 'DM Sans, sans-serif', borderRadius: '1rem',
+import {
+  ArrowLeft,
+  Compass,
+  Ticket,
+  UserRound,
+  Users,
+} from "lucide-react";
+
+function AuthModalRoute({ mode }: { mode: "login" | "signup" }) {
+  return (
+    <>
+      <LandingPage />
+      <AuthModal mode={mode} />
+    </>
+  );
+}
+
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      refetchOnWindowFocus: false,
+      retry: 1,
+    },
   },
-  elements: {
-    rootBox: 'w-full flex justify-center',
-    cardBox: 'bg-[#FBFAF7] rounded-3xl w-[440px] max-w-full overflow-hidden shadow-sm border border-[#e8e4dc]',
-    card: '!shadow-none !border-0 !bg-transparent !rounded-none',
-    footer: '!shadow-none !border-0 !bg-transparent !rounded-none',
-    headerTitle: 'text-[#171717] font-semibold tracking-tight',
-    headerSubtitle: 'text-[#6B6B6B]',
-    socialButtonsBlockButtonText: 'text-[#171717] font-medium',
-    formFieldLabel: 'text-[#292929] font-medium',
-    footerActionLink: 'text-[#D84729] font-semibold',
-    footerActionText: 'text-[#6B6B6B]',
-    dividerText: 'text-[#77736D]',
-    identityPreviewEditButton: 'text-[#D84729]',
-    formFieldSuccessText: 'text-[#39745F]',
-    alertText: 'text-[#7D2924]',
-    logoBox: 'rounded-2xl',
-    logoImage: 'rounded-xl',
-    socialButtonsBlockButton: 'rounded-xl border-[#DEDAD1] bg-[#F7F5F0] hover:bg-[#F0EDE6]',
-    formButtonPrimary: 'rounded-xl bg-[#FF5C35] hover:bg-[#E9512D] text-white',
-    formFieldInput: 'rounded-xl border-[#DEDAD1] bg-[#FBFAF7] text-[#171717]',
-    footerAction: 'text-[#6B6B6B]',
-    dividerLine: 'bg-[#DEDAD1]',
-    alert: 'rounded-xl',
-    otpCodeFieldInput: 'rounded-lg border-[#DEDAD1] bg-[#FBFAF7] text-[#171717]',
-    formFieldRow: 'gap-2',
-    main: 'gap-5',
-  },
-};
+});
 
-function ClerkQueryClientCacheInvalidator() {
-  const { addListener } = useClerk();
-  const client = useQueryClient();
-  const prevUserIdRef = useRef<string | null | undefined>(undefined);
-  useEffect(() => {
-    const unsubscribe = addListener(({ user }: { user?: { id?: string } | null }) => {
-      const userId = user?.id ?? null;
-      if (prevUserIdRef.current !== undefined && prevUserIdRef.current !== userId) client.clear();
-      prevUserIdRef.current = userId;
-    });
-    return unsubscribe;
-  }, [addListener, client]);
-  return null;
-}
-
-function SignInPage() {
-  return <div className="clerk-screen"><LinkHome/><SignIn routing="path" path={`${basePath}/sign-in`} signUpUrl={`${basePath}/sign-up`}/></div>;
-}
-function SignUpPage() {
-  return <div className="clerk-screen"><LinkHome/><SignUp routing="path" path={`${basePath}/sign-up`} signInUrl={`${basePath}/sign-in`}/></div>;
-}
-function LinkHome() { return <Link className="wordmark clerk-mark" href="/"><span className="brand-dot"/>amigo</Link>; }
-function HomeRedirect() { return <><Show when="signed-in"><Redirect to="/home"/></Show><Show when="signed-out"><LandingPage/></Show></>; }
-function PrivateHome() { return <><Show when="signed-in"><AppShell><HomePage/></AppShell></Show><Show when="signed-out"><Redirect to="/"/></Show></>; }
-
-const nav = [
-  { path: '/home', label: 'Home', icon: Home }, { path: '/discover', label: 'Discover', icon: Compass },
-  { path: '/buddies', label: 'Buddies', icon: Users }, { path: '/clans', label: 'Communities', icon: UsersRound },
-  { path: '/messages', label: 'Messages', icon: MessageCircle },
-];
 function AppShell({ children }: { children: ReactNode }) {
-  const [location] = useLocation();
-  const { signOut } = useClerk();
-  return <div className="app-frame"><header className="app-topbar"><LinkHome/><nav className="desktop-nav">{nav.map((n) => <Link href={n.path} key={n.path} className={location === n.path ? 'active' : ''}>{n.label}</Link>)}</nav><div className="top-actions"><Link href="/search" className="icon-button" aria-label="Search"><Search size={18}/></Link><Link href="/notifications" className="icon-button" aria-label="Notifications"><Bell size={18}/></Link><Link className="top-avatar" href="/profile">A</Link><button className="logout-button" onClick={() => signOut({ redirectUrl: basePath || '/' })}>Log out</button></div></header><div className="app-content">{children}</div><nav className="mobile-nav">{nav.map((n) => { const Icon = n.icon; return <Link href={n.path} key={n.path} className={location === n.path ? 'active' : ''}><Icon size={20}/><small>{n.label}</small></Link>; })}</nav></div>;
+  const [location, navigate] = useLocation();
+  const { user, isAuthenticated } = useAuth();
+
+  const isLandingPage = location === "/";
+  const isAuthPage =
+    location === "/login" ||
+    location === "/signup";
+
+  const isPublicPage =
+    location === "/" ||
+    location === "/explore" ||
+    location === "/discover" ||
+    location === "/events" ||
+    location.startsWith("/events/") ||
+    location === "/clans" ||
+    location.startsWith("/clans/") ||
+    location.startsWith("/profile/");
+
+  const showHeader = !isAuthPage;
+
+  const isOnboardingPage =
+    location === "/profile/setup" ||
+    location === "/interests" ||
+    location.startsWith("/taste-profile");
+
+  const showListEventAction =
+    showHeader &&
+    !isOnboardingPage &&
+    user?.role !== "ADMIN" &&
+    location !== "/events" &&
+    location !== "/discover";
+  const isMobileNavVisible = showHeader;
+  const isEventsPage = location === "/events" || location.startsWith("/events/") || location.startsWith("/discover");
+  const isExplorePage = location === "/explore";
+  const isCommunitiesPage = location === "/clans" || location.startsWith("/clans/");
+  const isMyAmigosPage = location === "/my-amigos" || location.startsWith("/my-amigos");
+
+  const navigateToProfile = () => {
+    navigate(
+      isAuthenticated
+        ? "/profile"
+        : `/login?redirect=${encodeURIComponent("/profile")}`,
+    );
+  };
+
+  return (
+    <div className={`min-h-screen${isLandingPage ? " landing-route" : ""}`}>
+      {showHeader && (
+        <header
+          className={`amigo-app-header fixed inset-x-0 top-0 z-40 ${
+            location === "/profile/setup" ? "profile-app-header" : ""
+          }`}
+        >
+          <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-4 md:px-6">
+            <button
+              type="button"
+              onClick={() => navigate("/")}
+              className="wordmark"
+              aria-label="Go to Amigo home"
+            >
+              <span className="brand-dot" />
+              amigo
+            </button>
+
+            <nav className="desktop-nav" aria-label="Main navigation">
+              <button
+                type="button"
+                className={isExplorePage ? "active" : ""}
+                aria-current={isExplorePage ? "page" : undefined}
+                onClick={() => navigate("/explore")}
+              >
+                Explore
+              </button>
+              <button
+                type="button"
+                className={isEventsPage ? "active" : ""}
+                aria-current={isEventsPage ? "page" : undefined}
+                onClick={() => navigate("/events")}
+              >
+                Events
+              </button>
+              <button
+                type="button"
+                className={isCommunitiesPage ? "active" : ""}
+                aria-current={isCommunitiesPage ? "page" : undefined}
+                onClick={() => navigate("/clans")}
+              >
+                Communities
+              </button>
+              {user?.role !== "ADMIN" && (
+                <button
+                  type="button"
+                  className={isMyAmigosPage ? "active" : ""}
+                  aria-current={isMyAmigosPage ? "page" : undefined}
+                  onClick={() => navigate("/my-amigos")}
+                >
+                  My Amigos
+                </button>
+              )}
+            </nav>
+
+            <div className="app-header-actions flex items-center gap-2">
+              {showListEventAction && !isLandingPage && (
+                <button
+                  type="button"
+                  onClick={() => navigate("/events")}
+                  className="button button-light"
+                >
+                  List an Event
+                </button>
+              )}
+
+              {isAuthenticated && user ? (
+                <>
+                  <NotificationBell />
+                  {user.role === "ADMIN" && location !== "/admin/events" && (
+                    <button
+                      type="button"
+                      onClick={() => navigate("/admin/events")}
+                      className="button button-light"
+                    >
+                      Admin portal
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => navigate("/profile")}
+                    className="button button-light inline-flex items-center gap-2"
+                    style={{ paddingLeft: 6 }}
+                  >
+                    <Avatar
+                      person={{
+                        id: user.id,
+                        name: `${user.firstName} ${user.lastName}`.trim() || user.userName,
+                        firstName: user.firstName,
+                        lastName: user.lastName,
+                        userName: user.userName,
+                        profileImageUrl: user.profileImageUrl,
+                      }}
+                      size="sm"
+                    />
+                    {`${user.firstName} ${user.lastName}`.trim() || user.userName}
+                  </button>
+                </>
+              ) : (
+                isPublicPage && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => navigate("/login")}
+                      className="button button-light"
+                    >
+                      Log in
+                    </button>
+                    {isLandingPage && (
+                      <button
+                        type="button"
+                        onClick={() => navigate("/signup")}
+                        className="button button-dark"
+                      >
+                        Get started
+                      </button>
+                    )}
+                  </>
+                )
+              )}
+            </div>
+          </div>
+        </header>
+      )}
+
+      {isMobileNavVisible && (
+        <nav className="mobile-nav" aria-label="Mobile navigation">
+          <button
+            type="button"
+            className={isExplorePage ? "active" : ""}
+            aria-current={isExplorePage ? "page" : undefined}
+            onClick={() => navigate("/explore")}
+          >
+            <Compass size={21} />
+            <small>Explore</small>
+          </button>
+          <button
+            type="button"
+            className={isEventsPage ? "active" : ""}
+            aria-current={isEventsPage ? "page" : undefined}
+            onClick={() => navigate("/events")}
+          >
+            <Ticket size={21} />
+            <small>Events</small>
+          </button>
+          <button
+            type="button"
+            className={isCommunitiesPage ? "active" : ""}
+            aria-current={isCommunitiesPage ? "page" : undefined}
+            onClick={() => navigate("/clans")}
+          >
+            <Users size={21} />
+            <small>Communities</small>
+          </button>
+          {user?.role !== "ADMIN" && (
+            <button
+              type="button"
+              className={isMyAmigosPage ? "active" : ""}
+              aria-current={isMyAmigosPage ? "page" : undefined}
+              onClick={() => navigate("/my-amigos")}
+            >
+              <Users size={21} />
+              <small>My Amigos</small>
+            </button>
+          )}
+          <button
+            type="button"
+            className={location === "/profile" ? "active" : ""}
+            aria-current={location === "/profile" ? "page" : undefined}
+            onClick={navigateToProfile}
+          >
+            <UserRound size={21} />
+            <small>Profile</small>
+          </button>
+        </nav>
+      )}
+
+      {children}
+
+      {isAuthPage && (
+        <button
+          type="button"
+          onClick={() => navigate("/")}
+          className="fixed left-4 top-4 z-50 inline-flex items-center gap-2 rounded-full px-3 py-2 text-sm"
+          aria-label="Back to Amigo"
+        >
+          <ArrowLeft size={16} />
+          Back
+        </button>
+      )}
+    </div>
+  );
 }
 
-function RouteShell({ children }: { children: ReactNode }) { const [location] = useLocation(); return <><Show when="signed-in"><ErrorBoundary resetKey={location}><AppShell>{children}</AppShell></ErrorBoundary></Show><Show when="signed-out"><Redirect to="/login"/></Show></>; }
-function RoutedErrorBoundary({ children }: { children: ReactNode }) { const [location] = useLocation(); return <ErrorBoundary resetKey={location}>{children}</ErrorBoundary>; }
-
-function RouterContents() {
-  const [, setLocation] = useLocation();
-  return <ClerkProvider publishableKey={clerkPubKey} proxyUrl={clerkProxyUrl} appearance={clerkAppearance}
-    signInUrl={`${basePath}/sign-in`} signUpUrl={`${basePath}/sign-up`}
-    localization={{ signIn: { start: { title: 'Welcome back', subtitle: 'Your people and plans are right where you left them.' } }, signUp: { start: { title: 'Find your people', subtitle: 'Good plans start with a hello.' } } }}
-    routerPush={(to: string) => setLocation(stripBase(to))}
-    routerReplace={(to: string) => setLocation(stripBase(to), { replace: true })}>
-    <QueryClientProvider client={queryClient}><ClerkQueryClientCacheInvalidator/>
-      <RoutedErrorBoundary><Switch>
-        <Route path="/" component={HomeRedirect}/>
-        <Route path="/sign-in/*?" component={SignInPage}/>
-        <Route path="/sign-up/*?" component={SignUpPage}/>
-        <Route path="/home" component={PrivateHome}/>
-        <Route path="/discover">{() => <RouteShell><DiscoverPage/></RouteShell>}</Route>
-        <Route path="/events/:eventId">{() => <RouteShell><EventPage/></RouteShell>}</Route>
-        <Route path="/buddies">{() => <RouteShell><BuddiesPage/></RouteShell>}</Route>
-        <Route path="/buddies/discover">{() => <RouteShell><PeopleDiscoverPage/></RouteShell>}</Route>
-        <Route path="/profile">{() => <RouteShell><ProfilePage/></RouteShell>}</Route>
-        <Route path="/users/:userId">{() => <RouteShell><PersonProfilePage/></RouteShell>}</Route>
-        <Route path="/clans">{() => <RouteShell><ClansPage/></RouteShell>}</Route>
-        <Route path="/clans/create">{() => <RouteShell><CreateClanPage/></RouteShell>}</Route>
-        <Route path="/clans/:clanId">{() => <RouteShell><ClanPage/></RouteShell>}</Route>
-        <Route path="/plans">{() => <RouteShell><PlansPage/></RouteShell>}</Route>
-        <Route path="/plans/create">{() => <RouteShell><CreatePlanPage/></RouteShell>}</Route>
-        <Route path="/messages">{() => <RouteShell><MessagesPage/></RouteShell>}</Route>
-        <Route path="/notifications">{() => <RouteShell><NotificationsPage/></RouteShell>}</Route>
-        <Route path="/search">{() => <RouteShell><SearchPage/></RouteShell>}</Route>
-        <Route path="/settings">{() => <RouteShell><SettingsPage/></RouteShell>}</Route>
-        <Route path="/onboarding">{() => <RouteShell><OnboardingPage/></RouteShell>}</Route>
-        <Route path="/login" component={LoginEntry}/>
-        <Route path="/signup" component={SignupEntry}/>
-        <Route component={NotFoundPage}/>
-      </Switch></RoutedErrorBoundary>
-    </QueryClientProvider>
-  </ClerkProvider>;
+function RouteShell({ children }: { children: ReactNode }) {
+  return (
+    <AppShell>
+      <ErrorBoundary>{children}</ErrorBoundary>
+    </AppShell>
+  );
 }
 
-function App() {
-  return <QueryClientProvider client={queryClient}><TooltipProvider><WouterRouter base={basePath}><RouterContents/></WouterRouter><Toaster/></TooltipProvider></QueryClientProvider>;
+function ProtectedRoute({
+  children,
+}: {
+  children: ReactNode;
+}) {
+  const { isAuthenticated, isLoading } = useAuth();
+
+  if (isLoading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <div className="text-sm text-muted-foreground">
+          Loading...
+        </div>
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return (
+      <Redirect
+        to={`/login?redirect=${encodeURIComponent(
+          `${window.location.pathname}${window.location.search}${window.location.hash}`,
+        )}`}
+      />
+    );
+  }
+
+  return <>{children}</>;
 }
-export default App;
+
+function AuthRedirect({
+  children,
+}: {
+  children: ReactNode;
+}) {
+  const { isAuthenticated, isLoading } = useAuth();
+
+  if (isLoading) {
+    return null;
+  }
+
+  if (isAuthenticated) {
+    if (
+      window.location.pathname === "/signup" &&
+      window.sessionStorage.getItem("amigo:post-signup-redirect")
+    ) {
+      return <Redirect to="/profile/setup" />;
+    }
+
+    const params = new URLSearchParams(window.location.search);
+    const requestedRedirect = params.get("redirect");
+    const redirect =
+      requestedRedirect?.startsWith("/") && !requestedRedirect.startsWith("//")
+        ? requestedRedirect
+        : "/";
+    return <Redirect to={redirect} />;
+  }
+
+  return <>{children}</>;
+}
+
+function AppRoutes() {
+  return (
+    <Switch>
+      {/* Public */}
+
+      <Route path="/">
+        <RouteShell>
+          <LandingPage />
+        </RouteShell>
+      </Route>
+
+      <Route path="/discover">
+        <RouteShell>
+          <DiscoverPage />
+        </RouteShell>
+      </Route>
+
+      <Route path="/events">
+        <RouteShell>
+          <DiscoverPage />
+        </RouteShell>
+      </Route>
+
+      <Route path="/events/:eventId">
+        <RouteShell>
+          <EventPage />
+        </RouteShell>
+      </Route>
+
+      <Route path="/clans">
+        <RouteShell>
+          <ClansPage />
+        </RouteShell>
+      </Route>
+
+      <Route path="/clans/:clanId">
+        <RouteShell>
+          <ClanPage />
+        </RouteShell>
+      </Route>
+
+      {/* Public profile */}
+
+      <Route path="/profile/setup">
+        <RouteShell>
+          <ProtectedRoute>
+            <ProfileOnboardingPage />
+          </ProtectedRoute>
+        </RouteShell>
+      </Route>
+
+      <Route path="/profile">
+        <RouteShell>
+          <ProtectedRoute>
+            <MyProfilePage />
+          </ProtectedRoute>
+        </RouteShell>
+      </Route>
+
+      <Route path="/my-profile">
+        <Redirect to="/profile" />
+      </Route>
+
+      <Route path="/profile/:username">
+        <RouteShell>
+          <PublicProfilePage />
+        </RouteShell>
+      </Route>
+
+      <Route path="/users/:username">
+        <RouteShell>
+          <PublicProfilePage />
+        </RouteShell>
+      </Route>
+
+      {/* Authentication */}
+
+      <Route path="/login">
+        <RouteShell>
+          <AuthRedirect>
+            <AuthModalRoute mode="login" />
+          </AuthRedirect>
+        </RouteShell>
+      </Route>
+
+      <Route path="/signup">
+        <RouteShell>
+          <AuthRedirect>
+            <AuthModalRoute mode="signup" />
+          </AuthRedirect>
+        </RouteShell>
+      </Route>
+
+      {/* Public Explore */}
+
+      <Route path="/explore">
+        <RouteShell>
+          <ExplorePage />
+        </RouteShell>
+      </Route>
+
+      <Route path="/home">
+        <Redirect to="/explore" />
+      </Route>
+
+      <Route path="/admin/events">
+        <RouteShell>
+          <ProtectedRoute>
+            <AdminEventsPage />
+          </ProtectedRoute>
+        </RouteShell>
+      </Route>
+
+      <Route path="/my-amigos">
+        <RouteShell>
+          <ProtectedRoute>
+            <MyAmigosPage />
+          </ProtectedRoute>
+        </RouteShell>
+      </Route>
+
+      <Route path="/buddies">
+        <RouteShell>
+          <ProtectedRoute>
+            <BuddiesPage />
+          </ProtectedRoute>
+        </RouteShell>
+      </Route>
+
+      <Route path="/buddies/discover">
+        <RouteShell>
+          <ProtectedRoute>
+            <RecommendedBuddiesPage />
+          </ProtectedRoute>
+        </RouteShell>
+      </Route>
+
+      <Route path="/plans">
+        <RouteShell>
+          <ProtectedRoute>
+            <PlansPage />
+          </ProtectedRoute>
+        </RouteShell>
+      </Route>
+
+      <Route path="/messages">
+        <RouteShell>
+          <ProtectedRoute>
+            <MessagesPage />
+          </ProtectedRoute>
+        </RouteShell>
+      </Route>
+
+      <Route path="/notifications">
+        <RouteShell>
+          <ProtectedRoute>
+            <NotificationsPage />
+          </ProtectedRoute>
+        </RouteShell>
+      </Route>
+
+      <Route path="/search">
+        <RouteShell>
+          <ProtectedRoute>
+            <SearchPage />
+          </ProtectedRoute>
+        </RouteShell>
+      </Route>
+
+      <Route path="/settings">
+        <RouteShell>
+          <ProtectedRoute>
+            <SettingsPage />
+          </ProtectedRoute>
+        </RouteShell>
+      </Route>
+
+      {/* Current user's profile */}
+
+      {/* Interests */}
+
+      <Route path="/interests">
+        <RouteShell>
+          <ProtectedRoute>
+            <InterestsPage />
+          </ProtectedRoute>
+        </RouteShell>
+      </Route>
+
+      {/* Taste profile */}
+
+      <Route path="/taste-profile">
+        <RouteShell>
+          <ProtectedRoute>
+            <TasteProfilePage />
+          </ProtectedRoute>
+        </RouteShell>
+      </Route>
+
+      {/* Fallback */}
+
+      <Route>
+        <RouteShell>
+          <NotFoundPage />
+        </RouteShell>
+      </Route>
+    </Switch>
+  );
+}
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <QueryClientProvider client={queryClient}>
+        <TooltipProvider>
+          <AppRoutes />
+
+          <Toaster
+            position="top-right"
+            richColors
+            closeButton
+          />
+        </TooltipProvider>
+      </QueryClientProvider>
+    </AuthProvider>
+  );
+}
