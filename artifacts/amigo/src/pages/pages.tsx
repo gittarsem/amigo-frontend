@@ -2698,7 +2698,10 @@ export function EventPage() {
                       Find My Buddies
                     </Link>
                   )}
-                  <Link href="/plans/create" className="button button-light">
+                  <Link
+                    href={`/events/${encodeURIComponent(String(event.id))}/plan`}
+                    className="button button-light"
+                  >
                     Make a plan around it
                     <ArrowRight size={16} />
                   </Link>

@@ -5,6 +5,7 @@
 @import 'tw-animate-css';
 @import './styles/connections.css';
 @import './styles/events.css';
+@import './styles/trips.css';
 @plugin "@tailwindcss/typography";
 @custom-variant dark (&:is(.dark *));
 

@@ -16,6 +16,9 @@ import ExplorePage from "./pages/ExplorePage";
 import MyAmigosPage from "./pages/MyAmigosPage";
 import NotificationsPage from "./pages/NotificationsPage";
 import PublicProfilePage from "./pages/PublicProfilePage";
+import PlanTripPage from "./pages/PlanTripPage";
+import TripPage from "./pages/TripPage";
+import MyTripsPage from "./pages/MyTripsPage";
 
 import {
   DiscoverPage,
@@ -41,6 +44,7 @@ import TasteProfilePage from "./pages/TasteProfilePage";
 import {
   ArrowLeft,
   Compass,
+  Luggage,
   Ticket,
   UserRound,
   Users,
@@ -101,6 +105,8 @@ function AppShell({ children }: { children: ReactNode }) {
   const isExplorePage = location === "/explore";
   const isCommunitiesPage = location === "/clans" || location.startsWith("/clans/");
   const isMyAmigosPage = location === "/my-amigos" || location.startsWith("/my-amigos");
+  const isTripsPage = location === "/trips" || location.startsWith("/trips/");
+  const showTripsNav = isAuthenticated && user?.role !== "ADMIN";
 
   const navigateToProfile = () => {
     navigate(
@@ -162,6 +168,16 @@ function AppShell({ children }: { children: ReactNode }) {
                   onClick={() => navigate("/my-amigos")}
                 >
                   My Amigos
+                </button>
+              )}
+              {showTripsNav && (
+                <button
+                  type="button"
+                  className={isTripsPage ? "active" : ""}
+                  aria-current={isTripsPage ? "page" : undefined}
+                  onClick={() => navigate("/trips")}
+                >
+                  Trips
                 </button>
               )}
             </nav>
@@ -274,6 +290,17 @@ function AppShell({ children }: { children: ReactNode }) {
             >
               <Users size={21} />
               <small>My Amigos</small>
+            </button>
+          )}
+          {showTripsNav && (
+            <button
+              type="button"
+              className={isTripsPage ? "active" : ""}
+              aria-current={isTripsPage ? "page" : undefined}
+              onClick={() => navigate("/trips")}
+            >
+              <Luggage size={21} />
+              <small>Trips</small>
             </button>
           )}
           <button
@@ -397,6 +424,14 @@ function AppRoutes() {
         </RouteShell>
       </Route>
 
+      <Route path="/events/:eventId/plan">
+        <RouteShell>
+          <ProtectedRoute>
+            <PlanTripPage />
+          </ProtectedRoute>
+        </RouteShell>
+      </Route>
+
       <Route path="/events/:eventId">
         <RouteShell>
           <EventPage />
@@ -515,6 +550,22 @@ function AppRoutes() {
         <RouteShell>
           <ProtectedRoute>
             <PlansPage />
+          </ProtectedRoute>
+        </RouteShell>
+      </Route>
+
+      <Route path="/trips">
+        <RouteShell>
+          <ProtectedRoute>
+            <MyTripsPage />
+          </ProtectedRoute>
+        </RouteShell>
+      </Route>
+
+      <Route path="/trips/:tripId">
+        <RouteShell>
+          <ProtectedRoute>
+            <TripPage />
           </ProtectedRoute>
         </RouteShell>
       </Route>
